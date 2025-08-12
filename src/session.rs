@@ -112,7 +112,7 @@ impl Session {
     /// let session = Session::new(until, config, report)?;
     /// ```
     pub fn new(until: u64, config: PyroscopeConfig, reports: Vec<Report>) -> Result<Self> {
-        log::info!(target: LOG_TAG, "Creating Session");
+        log::debug!(target: LOG_TAG, "Creating Session");
 
         // get_time_range should be used with "from". We balance this by reducing
         // 10s from the returned range.
@@ -195,8 +195,8 @@ impl Session {
             .collect()
     }
 
-        log::info!(target: LOG_TAG, "Sending Session: {} - {}", self.from, self.until);
     fn upload(&self, report: EncodedReport, http_client: &reqwest::blocking::Client) -> Result<()> {
+        log::debug!(target: LOG_TAG, "Sending Session: {} - {}", self.from, self.until);
 
         if report.data.is_empty() {
             return Ok(());
