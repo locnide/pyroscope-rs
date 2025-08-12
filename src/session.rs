@@ -51,13 +51,14 @@ impl SessionManager {
         // Create a thread for the SessionManager
         let handle = Some(thread::spawn(move || {
             log::trace!(target: LOG_TAG, "Started");
+            let http_client = reqwest::blocking::Client::new();
             while let Ok(signal) = rx.recv() {
                 match signal {
                     SessionSignal::Session(session) => {
                         // Send the session
                         // Matching is done here (instead of ?) to avoid breaking
                         // the SessionManager thread if the server is not available.
-                        match session.send() {
+                        match session.send(&http_client) {
                             Ok(_) => log::trace!("SessionManager - Session sent"),
                             Err(e) => log::error!("SessionManager - Failed to send session: {}", e),
                         }
@@ -134,7 +135,7 @@ impl Session {
     /// let session = Session::new(until, config, report)?;
     /// session.send()?;
     /// ```
-    pub fn send(self) -> Result<()> {
+    pub fn send(self, http_client: &reqwest::blocking::Client) -> Result<()> {
         // Check if the report is empty
         if self.reports.is_empty() {
             return Ok(());
@@ -145,7 +146,7 @@ impl Session {
         let reports = self.compress_reports(reports);
 
         for report in reports {
-            self.upload(report)?;
+            self.upload(report, http_client)?;
         }
 
         Ok(())
@@ -194,15 +195,12 @@ impl Session {
             .collect()
     }
 
-    fn upload(&self, report: EncodedReport) -> Result<()> {
         log::info!(target: LOG_TAG, "Sending Session: {} - {}", self.from, self.until);
+    fn upload(&self, report: EncodedReport, http_client: &reqwest::blocking::Client) -> Result<()> {
 
         if report.data.is_empty() {
             return Ok(());
         }
-
-        //todo do not create a new client for every request
-        let client = reqwest::blocking::Client::new();
 
         let application_name = merge_tags_with_app_name(
             self.config.application_name.clone(),
@@ -214,7 +212,7 @@ impl Session {
             .map_err(|_e| PyroscopeError::new("url construction failure - cannot_be_a_base"))?
             .push("ingest");
 
-        let mut req_builder = client
+        let mut req_builder = http_client
             .post(url.as_str())
             .header("Content-Type", report.content_type.as_str());
 
